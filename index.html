@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>World Flag Master</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --secondary: #F5A623;
+            --success: #7ED321;
+            --danger: #D0021B;
+            --dark: #4A4A4A;
+        }
+
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        #game-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 90%;
+            max-width: 600px;
+            text-align: center;
+            position: relative;
+        }
+
+        .hidden { display: none !important; }
+
+        /* UI Elements */
+        .header-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+            font-weight: bold;
+        }
+
+        .score-box { color: var(--success); cursor: pointer; }
+        .wrong-box { color: var(--danger); cursor: pointer; }
+
+        .flag-img {
+            width: 200px;
+            height: auto;
+            border: 2px solid #ddd;
+            margin: 1rem 0;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 1rem;
+        }
+
+        button {
+            padding: 12px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .btn-option { background: #eee; }
+        .btn-option:hover { background: #ddd; }
+        .btn-nav { background: var(--primary); color: white; margin: 5px; }
+        
+        #timer {
+            font-size: 1.5rem;
+            color: var(--secondary);
+            margin: 10px 0;
+        }
+
+        .footer-btns {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            border-top: 1px solid #eee;
+            padding-top: 15px;
+        }
+
+        /* Review Section */
+        #review-list {
+            text-align: left;
+            max-height: 300px;
+            overflow-y: auto;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="login-screen">
+        <h1>World Flag Master</h1>
+        <input type="text" id="username" placeholder="กรุณาใส่ชื่อของคุณ" style="padding: 10px; width: 80%; margin-bottom: 20px;">
+        <br>
+        <button class="btn-nav" onclick="startGameSelection()">เข้าสู่เกม</button>
+    </div>
+
+    <div id="menu-screen" class="hidden">
+        <h2 id="welcome-text"></h2>
+        <button class="btn-nav" onclick="initGame('continent')">มินิเกม 1: ทายทวีป</button>
+        <button class="btn-nav" onclick="initGame('country')">มินิเกม 2: ทายชื่อประเทศ</button>
+    </div>
+
+    <div id="play-screen" class="hidden">
+        <div class="header-stats">
+            <button onclick="goHome()" style="background: #999; color: white;">หน้าแรก</button>
+            <div>
+                <span class="score-box" onclick="showReview()">ถูก: <span id="correct-count">0</span></span> | 
+                <span class="wrong-box" onclick="showReview()">ผิด: <span id="wrong-count">0</span></span>
+            </div>
+        </div>
+        
+        <div id="timer">10</div>
+        <div id="question-number">ข้อที่ 1/100</div>
+        <img id="flag-display" class="flag-img" src="" alt="Flag">
+        <div id="feedback" style="height: 20px; font-weight: bold;"></div>
+        
+        <div class="options-grid" id="options-container"></div>
+
+        <div class="footer-btns">
+            <button onclick="goHome()">กลับหน้าแรก</button>
+            <button onclick="resetGame()" style="background: var(--secondary); color: white;">รีเซ็ตเริ่มใหม่</button>
+        </div>
+    </div>
+
+    <div id="result-screen" class="hidden">
+        <h2>จบการแข่งขัน!</h2>
+        <div id="final-stats"></div>
+        <div id="review-list"></div>
+        <button class="btn-nav" onclick="resetGame()">เล่นใหม่อีกครั้ง</button>
+        <button class="btn-nav" onclick="goHome()">กลับหน้าหลัก</button>
+    </div>
+</div>
+
+<script>
+// ข้อมูลสมมติ (ในระบบจริงควรมีให้ครบ 100+ ประเทศ)
+const countriesData = [
+    { name: "ไทย", continent: "เอเชีย", code: "th" },
+    { name: "ญี่ปุ่น", continent: "เอเชีย", code: "jp" },
+    { name: "ฝรั่งเศส", continent: "ยุโรป", code: "fr" },
+    { name: "เยอรมนี", continent: "ยุโรป", code: "de" },
+    { name: "ออสเตรเลีย", continent: "ออสเตรเลีย", code: "au" },
+    { name: "อียิปต์", continent: "แอฟริกา", code: "eg" },
+    { name: "ไนจีเรีย", continent: "แอฟริกา", code: "ng" },
+    { name: "เกาหลีใต้", continent: "เอเชีย", code: "kr" },
+    { name: "อิตาลี", continent: "ยุโรป", code: "it" },
+    { name: "เคนยา", continent: "แอฟริกา", code: "ke" },
+    // สามารถเพิ่มให้ครบ 100 ประเทศที่นี่
+];
+
+const continents = ["เอเชีย", "ยุโรป", "ออสเตรเลีย", "แอฟริกา"];
+
+let currentGameMode = '';
+let currentQuestionIndex = 0;
+let score = 0;
+let wrong = 0;
+let timer;
+let timeLeft = 10;
+let gameList = [];
+let userAnswers = [];
+
+function startGameSelection() {
+    const name = document.getElementById('username').value;
+    if(!name) return alert("กรุณาใส่ชื่อ");
+    document.getElementById('welcome-text').innerText = `สวัสดีคุณ ${name}`;
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+}
+
+function initGame(mode) {
+    currentGameMode = mode;
+    currentQuestionIndex = 0;
+    score = 0;
+    wrong = 0;
+    userAnswers = [];
+    // สุ่มลำดับคำถาม (จำลอง 100 ข้อ โดยการสุ่มซ้ำหรือเพิ่ม Data)
+    gameList = [...countriesData].sort(() => Math.random() - 0.5).slice(0, 100);
+    
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('play-screen').classList.remove('hidden');
+    updateStats();
+    showQuestion();
+}
+
+function showQuestion() {
+    if (currentQuestionIndex >= gameList.length) return showResult();
+    
+    clearInterval(timer);
+    timeLeft = 10;
+    document.getElementById('timer').innerText = timeLeft;
+    document.getElementById('feedback').innerText = "";
+    document.getElementById('question-number').innerText = `ข้อที่ ${currentQuestionIndex + 1}/${gameList.length}`;
+    
+    const currentItem = gameList[currentQuestionIndex];
+    document.getElementById('flag-display').src = `https://flagcdn.com/w320/${currentItem.code}.png`;
+
+    const optionsContainer = document.getElementById('options-container');
+    optionsContainer.innerHTML = '';
+
+    let options = [];
+    if (currentGameMode === 'continent') {
+        options = [...continents];
+    } else {
+        options = [currentItem.name];
+        while(options.length < 4) {
+            let rand = countriesData[Math.floor(Math.random() * countriesData.length)].name;
+            if(!options.includes(rand)) options.push(rand);
+        }
+        options.sort(() => Math.random() - 0.5);
+    }
+
+    options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-option';
+        btn.innerText = opt;
+        btn.onclick = () => checkAnswer(opt);
+        optionsContainer.appendChild(btn);
+    });
+
+    timer = setInterval(() => {
+        timeLeft--;
+        document.getElementById('timer').innerText = timeLeft;
+        if (timeLeft <= 0) checkAnswer(null);
+    }, 1000);
+}
+
+function checkAnswer(answer) {
+    clearInterval(timer);
+    const currentItem = gameList[currentQuestionIndex];
+    const correct = (currentGameMode === 'continent') ? currentItem.continent : currentItem.name;
+    
+    const isCorrect = answer === correct;
+    userAnswers.push({ 
+        q: currentItem.name, 
+        correct: correct, 
+        user: answer || "หมดเวลา", 
+        isCorrect: isCorrect,
+        index: currentQuestionIndex 
+    });
+
+    if (isCorrect) {
+        score++;
+        document.getElementById('feedback').innerText = "ถูกต้อง! ✅";
+        document.getElementById('feedback').style.color = "green";
+    } else {
+        wrong++;
+        document.getElementById('feedback').innerText = `ผิด! ❌ เฉลย: ${correct}`;
+        document.getElementById('feedback').style.color = "red";
+    }
+
+    updateStats();
+    
+    setTimeout(() => {
+        currentQuestionIndex++;
+        showQuestion();
+    }, 1500);
+}
+
+function updateStats() {
+    document.getElementById('correct-count').innerText = score;
+    document.getElementById('wrong-count').innerText = wrong;
+}
+
+function showResult() {
+    document.getElementById('play-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.remove('hidden');
+    document.getElementById('final-stats').innerHTML = `<h3>คะแนนรวม: ${score} / ${gameList.length}</h3>`;
+    
+    let reviewHTML = "<h4>สรุปผลการตอบ:</h4>";
+    userAnswers.forEach(ans => {
+        reviewHTML += `<p style="color: ${ans.isCorrect ? 'green' : 'red'}">
+            ข้อ ${ans.index + 1}: ${ans.q} -> ตอบ ${ans.user} (เฉลย: ${ans.correct})
+        </p>`;
+    });
+    document.getElementById('review-list').innerHTML = reviewHTML;
+}
+
+function resetGame() {
+    document.getElementById('result-screen').classList.add('hidden');
+    initGame(currentGameMode);
+}
+
+function goHome() {
+    clearInterval(timer);
+    document.getElementById('play-screen').classList.add('hidden');
+    document.getElementById('result-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+}
+
+function showReview() {
+    // ฟังก์ชันพิเศษเมื่อกดที่คะแนน สามารถนำไปต่อยอดให้แสดงเฉพาะข้อที่ผิดได้
+    alert("ระบบกำลังสรุปผลข้อที่ผิดพลาดด้านล่างเมื่อจบเกม หรือดูได้ที่ Console");
+    console.table(userAnswers.filter(a => !a.isCorrect));
+}
+</script>
+
+</body>
+</html>
